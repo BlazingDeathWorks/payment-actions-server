@@ -1,0 +1,16 @@
+[project]
+name = "payment-actions-server"
+version = "0.1.0"
+description = "MCP server exposing guarded payment actions over a fake SQLite payables database"
+requires-python = ">=3.10"
+dependencies = ["mcp>=1.2,<2"]
+
+[dependency-groups]
+dev = ["pytest>=8", "anyio>=4"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

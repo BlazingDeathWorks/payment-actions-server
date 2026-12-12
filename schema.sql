@@ -47,9 +47,11 @@ CREATE TABLE invoices (
 
 CREATE INDEX idx_invoices_vendor_id ON invoices(vendor_id);
 
+-- Audit log. invoice_id is not a foreign key so that calls naming an
+-- invoice that does not exist are still recorded.
 CREATE TABLE actions (
     action_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-    invoice_id  TEXT NOT NULL REFERENCES invoices(invoice_id),
+    invoice_id  TEXT NOT NULL,
     action      TEXT NOT NULL,
     reason      TEXT,
     timestamp   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
