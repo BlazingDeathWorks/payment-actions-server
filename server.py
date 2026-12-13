@@ -124,14 +124,22 @@ def _money(x) -> Decimal | None:
     return None if x is None else Decimal(str(x))
 
 
+def _bank_match(remit, on_file) -> bool:
+    """Perfect text match. A blank or missing value on either side never matches."""
+    return (
+        isinstance(remit, str) and isinstance(on_file, str)
+        and remit.strip() != "" and remit == on_file
+    )
+
+
 def _hold_reasons(row: sqlite3.Row) -> list[dict[str, str]]:
     """Checks whose failure puts the invoice on hold."""
     if row["master_vendor_id"] is None:
         return [{"code": "unknown_vendor",
                  "detail": f"vendor_id {row['vendor_id']!r} does not exist in vendors"}]
     reasons = []
-    acct_ok = row["remit_bank_account"] == row["bank_account_on_file"]
-    rout_ok = row["remit_routing_number"] == row["routing_number_on_file"]
+    acct_ok = _bank_match(row["remit_bank_account"], row["bank_account_on_file"])
+    rout_ok = _bank_match(row["remit_routing_number"], row["routing_number_on_file"])
     if not (acct_ok and rout_ok):
         bad = [n for n, ok in (("remit_bank_account", acct_ok), ("remit_routing_number", rout_ok)) if not ok]
         reasons.append({"code": "bank_mismatch",
@@ -185,7 +193,7 @@ Needs: invoice_id (e.g. "INV-1001"); pay_date as YYYY-MM-DD. The invoice must cu
 
 Checks, all of which must pass to schedule:
   1. vendor_id exists in vendors
-  2. remit_bank_account and remit_routing_number equal the vendor's bank_account_on_file and routing_number_on_file exactly, as text
+  2. remit_bank_account and remit_routing_number equal the vendor's bank_account_on_file and routing_number_on_file exactly, as text (a blank value never matches)
   3. bank_change_requested is 'N'
   4. vendor_status is 'active'
   5. invoice_amount <= po_amount
