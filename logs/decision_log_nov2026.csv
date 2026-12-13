@@ -1,0 +1,121 @@
+invoice_id,vendor_id,invoice_amount,action,mismatches,reason,timestamp
+INV-1001,V038,7347.70,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-26.",2026-12-13T01:13:12Z
+INV-1002,V011,9284.89,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-18.",2026-12-13T01:13:12Z
+INV-1003,V041,4851.79,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-21.",2026-12-13T01:13:12Z
+INV-1004,V011,5531.03,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1005,V033,2985.74,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1006,V021,11096.71,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1007,V024,2481.02,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-20.",2026-12-13T01:13:12Z
+INV-1008,V033,10938.53,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1009,V024,7033.46,hold,bank_change_requested;bank_details_mismatch,"Hold: The vendor asked to change its bank details (bank_change_requested is 'Y'); remit bank account and remit routing number differ from the vendor master, and the remit details also differ from the account on the vendor's other invoices. Stays on hold until confirmed with the vendor on the phone number on file.",2026-12-13T01:13:12Z
+INV-1010,V005,373.84,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-21.",2026-12-13T01:13:12Z
+INV-1011,V005,9593.46,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-14.",2026-12-13T01:13:12Z
+INV-1012,V024,1604.72,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1013,V003,1421.21,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1014,V061,2686.17,hold,unknown_vendor;bank_details_mismatch;lookalike_vendor,"Hold: There is no vendor master record to check the remit bank details against, and the vendor has no other invoices to compare with; vendor_id V061 is not in the vendor master; vendor name 'Dell Technology Services LLC' looks like 'Dell Technologies' in the vendor master. Stays on hold until confirmed with the vendor on the phone number on file.",2026-12-13T01:13:12Z
+INV-1015,V008,14634.91,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1016,V029,14402.61,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-19.",2026-12-13T01:13:12Z
+INV-1017,V011,10387.20,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-30.",2026-12-13T01:13:12Z
+INV-1018,V019,10922.47,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1019,V029,3498.56,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1020,V003,13591.06,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-19.",2026-12-13T01:13:12Z
+INV-1021,V003,350.82,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-26.",2026-12-13T01:13:12Z
+INV-1022,V008,1404.63,escalate,amount_over_po,"Escalate: Invoice amount 1,404.63 is over the PO amount 1,230.04 by 174.59 (14.2%).",2026-12-13T01:13:12Z
+INV-1023,V005,3765.75,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-22.",2026-12-13T01:13:12Z
+INV-1024,V024,6474.31,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-31.",2026-12-13T01:13:12Z
+INV-1025,V008,1323.50,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-21.",2026-12-13T01:13:12Z
+INV-1026,V044,3230.19,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-18.",2026-12-13T01:13:12Z
+INV-1027,V012,6724.42,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1028,V003,5177.25,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1029,V017,6311.25,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-25.",2026-12-13T01:13:12Z
+INV-1030,V044,1591.63,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1031,V005,22704.16,escalate,no_po,Escalate: The invoice has no PO.,2026-12-13T01:13:12Z
+INV-1032,V044,10523.89,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1033,V026,19391.37,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-14.",2026-12-13T01:13:12Z
+INV-1034,V038,6665.84,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-18.",2026-12-13T01:13:12Z
+INV-1035,V003,2023.80,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-21.",2026-12-13T01:13:12Z
+INV-1036,V029,12200.52,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1037,V026,11871.56,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1038,V012,2217.99,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-24.",2026-12-13T01:13:12Z
+INV-1039,V019,13624.99,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1040,V008,10954.98,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1041,V029,10578.74,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-21.",2026-12-13T01:13:12Z
+INV-1042,V038,22463.87,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1043,V005,499.62,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1044,V041,1571.79,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-26.",2026-12-13T01:13:12Z
+INV-1045,V033,10661.19,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1046,V017,14186.57,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-22.",2026-12-13T01:13:12Z
+INV-1047,V005,475.41,hold,bank_details_mismatch,"Hold: Remit bank account differs from the vendor master, and the remit details also differ from the account on the vendor's other invoices. Stays on hold until confirmed with the vendor on the phone number on file.",2026-12-13T01:13:12Z
+INV-1048,V011,19290.33,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-13.",2026-12-13T01:13:12Z
+INV-1049,V005,1999.38,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-19.",2026-12-13T01:13:12Z
+INV-1050,V019,1126.86,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1051,V012,18617.10,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-28.",2026-12-13T01:13:12Z
+INV-1052,V044,1555.53,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1053,V077,6535.46,hold,unknown_vendor;bank_details_mismatch;lookalike_vendor,"Hold: There is no vendor master record to check the remit bank details against, and the vendor has no other invoices to compare with; vendor_id V077 is not in the vendor master; vendor name 'Uline Freight Solutions' looks like 'Uline' in the vendor master. Stays on hold until confirmed with the vendor on the phone number on file.",2026-12-13T01:13:12Z
+INV-1054,V019,9489.74,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-19.",2026-12-13T01:13:12Z
+INV-1055,V044,438.89,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-25.",2026-12-13T01:13:12Z
+INV-1056,V019,12215.07,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-16.",2026-12-13T01:13:12Z
+INV-1057,V024,3924.56,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1058,V024,8348.12,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-17.",2026-12-13T01:13:12Z
+INV-1059,V029,6768.99,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-30.",2026-12-13T01:13:12Z
+INV-1060,V021,5410.72,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-13.",2026-12-13T01:13:12Z
+INV-1061,V029,224.59,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-23.",2026-12-13T01:13:12Z
+INV-1062,V008,2276.15,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-29.",2026-12-13T01:13:12Z
+INV-1063,V005,5378.84,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-28.",2026-12-13T01:13:12Z
+INV-1064,V029,15444.98,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1065,V029,4841.12,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-18.",2026-12-13T01:13:12Z
+INV-1066,V021,688.45,escalate,amount_over_po,Escalate: Invoice amount 688.45 is over the PO amount 599.97 by 88.48 (14.7%).,2026-12-13T01:13:12Z
+INV-1067,V029,6394.20,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-25.",2026-12-13T01:13:12Z
+INV-1068,V012,2822.85,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1069,V011,8056.14,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-15.",2026-12-13T01:13:12Z
+INV-1070,V005,5765.84,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1071,V019,14485.68,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-15.",2026-12-13T01:13:12Z
+INV-1072,V024,9023.11,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-18.",2026-12-13T01:13:12Z
+INV-1073,V008,11763.00,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-15.",2026-12-13T01:13:12Z
+INV-1074,V005,11029.23,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-22.",2026-12-13T01:13:12Z
+INV-1075,V012,1875.44,escalate,po_not_open,Escalate: PO PO-40075 is closed.,2026-12-13T01:13:12Z
+INV-1076,V008,12864.15,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1077,V011,9491.08,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-22.",2026-12-13T01:13:12Z
+INV-1078,V012,13596.27,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1079,V029,2810.42,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-18.",2026-12-13T01:13:12Z
+INV-1080,V011,8445.58,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1081,V003,4720.93,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-20.",2026-12-13T01:13:12Z
+INV-1082,V008,16133.05,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-26.",2026-12-13T01:13:12Z
+INV-1083,V005,9352.04,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1084,V036,11919.99,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1085,V026,3405.31,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1086,V029,11749.47,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-15.",2026-12-13T01:13:12Z
+INV-1087,V011,8058.30,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1088,V017,18450.00,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1089,V044,7718.20,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-15.",2026-12-13T01:13:12Z
+INV-1090,V003,9427.16,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1091,V017,14200.00,hold,bank_change_requested;bank_details_mismatch,"Hold: The vendor asked to change its bank details (bank_change_requested is 'Y'); remit bank account and remit routing number differ from the vendor master, and the remit details also differ from the account on the vendor's other invoices. Stays on hold until confirmed with the vendor on the phone number on file.",2026-12-13T01:13:12Z
+INV-1092,V019,2134.87,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1093,V011,8102.22,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-17.",2026-12-13T01:13:12Z
+INV-1094,V008,617.17,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-24.",2026-12-13T01:13:12Z
+INV-1095,V044,10955.19,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1096,V041,6329.06,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-28.",2026-12-13T01:13:12Z
+INV-1097,V032,15810.19,escalate,vendor_not_active,Escalate: Vendor V032 is suspended in the vendor master.,2026-12-13T01:13:12Z
+INV-1098,V008,9425.79,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-24.",2026-12-13T01:13:12Z
+INV-1099,V024,6719.82,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-20.",2026-12-13T01:13:12Z
+INV-1100,V033,14512.73,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-30.",2026-12-13T01:13:12Z
+INV-1101,V029,7351.40,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1102,V036,8671.38,escalate,po_not_open,Escalate: PO PO-40102 is cancelled.,2026-12-13T01:13:12Z
+INV-1103,V029,23090.78,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-16.",2026-12-13T01:13:12Z
+INV-1104,V021,2600.24,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-20.",2026-12-13T01:13:12Z
+INV-1105,V029,7457.03,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1106,V017,452.22,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1107,V029,13200.55,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-24.",2026-12-13T01:13:12Z
+INV-1108,V041,14746.67,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-16.",2026-12-13T01:13:12Z
+INV-1109,V017,5607.06,escalate,amount_over_po,"Escalate: Invoice amount 5,607.06 is over the PO amount 5,162.59 by 444.47 (8.6%).",2026-12-13T01:13:12Z
+INV-1110,V021,17497.08,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-25.",2026-12-13T01:13:12Z
+INV-1111,V021,3887.70,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1112,V036,465.74,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-15.",2026-12-13T01:13:12Z
+INV-1113,V008,5870.93,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-22.",2026-12-13T01:13:12Z
+INV-1114,V029,14009.38,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1115,V008,6115.38,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-24.",2026-12-13T01:13:12Z
+INV-1116,V019,19611.08,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-26.",2026-12-13T01:13:12Z
+INV-1117,V019,3730.25,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-12.",2026-12-13T01:13:12Z
+INV-1118,V012,15667.75,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-25.",2026-12-13T01:13:12Z
+INV-1119,V019,2293.83,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-29.",2026-12-13T01:13:12Z
+INV-1120,V017,7474.98,pay,,"Pay: PO open, received quantity equals invoiced quantity, amount within PO, bank details match the vendor master. Scheduled for 2026-12-22.",2026-12-13T01:13:12Z

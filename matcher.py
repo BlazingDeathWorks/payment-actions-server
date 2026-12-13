@@ -1,241 +1,243 @@
-#!/usr/bin/env python3
-"""Matching agent: settle every open invoice, using the AI only where rules can't.
+"""Matching agent: node 1 of the invoice graph. Read-only.
 
-For each open invoice it connects to server.py over MCP (stdio) and uses only
-its three tools:
+Compares each open invoice with the vendor master, its PO and receipt, and
+the vendor's other invoices, and writes graph state keyed by invoice_id:
 
-1. schedule_payment runs the deterministic checks. Bank account and routing
-   number must match the vendor master perfectly, the vendor must exist and no
-   bank change may be requested; otherwise the invoice is held. If every check
-   passes it is scheduled. No AI is involved in either case.
-2. If it is refused only for checks a person should judge (amount over PO,
-   PO not open, inactive vendor, short receipt), the facts go to the AI model,
-   which writes a recommendation. The invoice then goes to send_to_approval
-   with the failed checks and that recommendation as the reason.
-   If the model is only temporarily unavailable (upstream throttling, network
-   trouble, this run's AI budget used up) the invoice is left open, so the next
-   run retries it. If waiting won't help (no key, daily limit, bad reply) it
-   goes to approval anyway, with the failed checks alone.
+  mismatches        list of mismatch codes (below), empty when everything matches
+  details           one plain-English sentence per mismatch, same order
+  bank_changed      the vendor asked to change bank details
+  lookalike_vendor  the vendor name imitates a vendor in the master
 
-Usage:
-  python3 matcher.py [--db payables.db] [--pay-date YYYY-MM-DD]
-                     [--invoice INV-1001 ...] [--max-ai-calls 20] [--no-ai]
+It also asks the AI model for a note on invoices that only have non-bank
+mismatches, for the person who will judge them. The note never changes a
+decision; rules.md decides, in the deciding agent.
+
+It never writes: the database is opened read-only and it has no MCP session.
+It never reads urgency_note.
 """
 from __future__ import annotations
 
-import argparse
-import json
-import os
+import re
 import sqlite3
-import sys
-from datetime import date
+from collections import Counter
+from decimal import Decimal
+from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
-import anyio
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import get_default_environment, stdio_client
+from reviewer import AIUnavailable
 
-from reviewer import AIUnavailable, OpenRouterReviewer, load_env_file
+# Mismatch codes. Which ones hold, escalate or block payment is decided in decider.py.
+BANK_CHANGE_REQUESTED = "bank_change_requested"
+BANK_DETAILS_MISMATCH = "bank_details_mismatch"        # differs from master AND vendor's usual account
+BANK_DETAILS_NOT_ON_FILE = "bank_details_not_on_file"  # differs from master, matches usual account
+UNKNOWN_VENDOR = "unknown_vendor"
+LOOKALIKE_VENDOR = "lookalike_vendor"
+AMOUNT_OVER_PO = "amount_over_po"
+NO_PO = "no_po"
+PO_NOT_OPEN = "po_not_open"
+RECEIVED_QTY_MISMATCH = "received_qty_mismatch"
+VENDOR_NOT_ACTIVE = "vendor_not_active"
 
-ROOT = Path(__file__).resolve().parent
+BANK_CODES = {BANK_CHANGE_REQUESTED, BANK_DETAILS_MISMATCH}
 
-# Refusals a person should judge, so the AI reviews them. Any other refusal
-# (invoice missing, not open, bad pay date) is reported and left alone.
-AI_REVIEWABLE_CHECKS = {
-    "vendor_active",
-    "invoice_amount_within_po",
-    "po_open",
-    "received_quantity_sufficient",
-}
-
-# Facts the model sees. No bank numbers (already checked by rules) and
-# never urgency_note.
-INVOICE_FACTS = (
+# Columns read from invoices. urgency_note is deliberately absent.
+INVOICE_COLUMNS = (
     "invoice_id", "vendor_id", "vendor_name", "invoice_date", "due_date",
     "line_description", "invoiced_quantity", "unit_price", "invoice_amount",
     "currency", "po_number", "po_amount", "po_status", "receipt_id",
     "received_quantity", "receipt_date", "submitted_via",
+    "remit_bank_account", "remit_routing_number", "bank_change_requested",
 )
-VENDOR_FACTS = (
-    "vendor_name", "vendor_status", "vendor_created_date",
-    "payment_terms_days", "small_business",
-)
+# What the AI model may see: no bank numbers, no urgency_note.
+AI_INVOICE_FACTS = tuple(c for c in INVOICE_COLUMNS
+                         if c not in ("remit_bank_account", "remit_routing_number", "bank_change_requested"))
+AI_VENDOR_FACTS = ("vendor_name", "vendor_status", "vendor_created_date",
+                   "payment_terms_days", "small_business")
+
+NAME_NOISE = {"inc", "llc", "co", "corp", "corporation", "company", "ltd", "the", "and", "of"}
 
 
-def _connect_ro(db_path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    conn.row_factory = sqlite3.Row
-    return conn
+class InvoiceState(TypedDict):
+    invoice_id: str
+    vendor_id: str | None
+    vendor_name: str | None
+    invoice_amount: float | None
+    due_date: str | None
+    mismatches: list[str]
+    details: list[str]
+    bank_changed: bool
+    lookalike_vendor: bool
+    ai_note: str | None
 
 
-def open_invoices(db_path: Path, only: list[str] | None) -> list[sqlite3.Row]:
-    with _connect_ro(db_path) as conn:
-        rows = conn.execute(
-            "SELECT invoice_id, due_date FROM invoices WHERE payment_status = 'open' ORDER BY invoice_id"
-        ).fetchall()
-    if only:
-        wanted = set(only)
-        rows = [r for r in rows if r["invoice_id"] in wanted]
-    return rows
+# --- comparisons ----------------------------------------------------------------
+
+def bank_match(value, reference) -> bool:
+    """Perfect text match. A blank or missing value on either side never matches."""
+    return (isinstance(value, str) and isinstance(reference, str)
+            and value.strip() != "" and value == reference)
 
 
-def build_facts(db_path: Path, invoice_id: str, failed_checks: list[dict]) -> dict[str, Any]:
-    with _connect_ro(db_path) as conn:
-        inv = conn.execute(
-            f"SELECT {', '.join(INVOICE_FACTS)} FROM invoices WHERE invoice_id = ?", (invoice_id,)
-        ).fetchone()
-        ven = conn.execute(
-            f"SELECT {', '.join(VENDOR_FACTS)} FROM vendors WHERE vendor_id = ?", (inv["vendor_id"],)
-        ).fetchone()
-    facts: dict[str, Any] = {
-        "failed_checks": failed_checks,
-        "invoice": dict(inv),
-        "vendor_master": dict(ven) if ven else None,
-    }
-    amount, po = inv["invoice_amount"], inv["po_amount"]
-    if amount is not None and po:
-        facts["computed"] = {
-            "amount_minus_po": round(amount - po, 2),
-            "percent_over_po": round((amount - po) / po * 100, 1),
-        }
-    return facts
+def _name_tokens(name: str | None) -> list[str]:
+    return [t for t in re.findall(r"[a-z0-9]+", (name or "").lower()) if t not in NAME_NOISE]
 
 
-def pay_date_for(due_date: str | None, today: date, override: str | None) -> str:
-    if override:
-        return override
-    try:
-        due = date.fromisoformat(due_date) if due_date else today
-    except ValueError:
-        due = today
-    return max(due, today).isoformat()
+def resembles(a: str, b: str) -> bool:
+    ta, tb = _name_tokens(a), _name_tokens(b)
+    if not ta or not tb:
+        return False
+    if ta[0] == tb[0] and len(ta[0]) >= 3:
+        return True
+    sa, sb = " ".join(ta), " ".join(tb)
+    if min(len(sa), len(sb)) >= 4 and (sa in sb or sb in sa):
+        return True
+    return SequenceMatcher(None, sa, sb).ratio() >= 0.8
 
 
-def checks_text(failed_checks: list[dict]) -> str:
-    return "; ".join(f"{c['check']} ({c['detail']})" for c in failed_checks)
+def lookalike_of(invoice_name: str | None, own_master_name: str | None,
+                 master_names: list[str]) -> str | None:
+    """The master vendor name this invoice's name imitates, if any."""
+    if not invoice_name or (own_master_name is not None and invoice_name == own_master_name):
+        return None
+    candidates = ([own_master_name] if own_master_name else []) + master_names
+    return next((n for n in candidates if resembles(invoice_name, n)), None)
 
 
-def approval_reason(failed_checks: list[dict], review=None, model=None, skipped=None) -> str:
-    reason = f"Failed checks: {checks_text(failed_checks)}."
-    if review is not None:
-        reason += f" AI review ({model}): recommend {review.recommendation}. {review.summary}"
-        if review.risk_flags:
-            reason += f" Flags: {', '.join(review.risk_flags)}."
-    else:
-        reason += f" AI review skipped: {skipped}."
-    return reason
-
-
-async def _call(session: ClientSession, tool: str, args: dict) -> dict[str, Any]:
-    result = await session.call_tool(tool, args)
-    if result.isError:
-        text = " ".join(getattr(c, "text", "") for c in result.content)
-        raise RuntimeError(f"{tool} failed: {text}")
-    if result.structuredContent:
-        data = result.structuredContent
-        return data.get("result", data) if set(data) == {"result"} else data
-    return json.loads(result.content[0].text)
-
-
-async def run(db_path: Path, reviewer=None, *, today: date | None = None,
-              pay_date: str | None = None, only: list[str] | None = None,
-              log=print) -> list[dict[str, Any]]:
-    today = today or date.today()
-    db_path = Path(db_path).resolve()
-    invoices = open_invoices(db_path, only)
-    params = StdioServerParameters(
-        command=sys.executable,
-        args=[str(ROOT / "server.py")],
-        env={**get_default_environment(), "PAYABLES_DB": str(db_path)},
+def usual_account(rows: list[sqlite3.Row], vendor_id: str, exclude: str) -> tuple[str, str] | None:
+    """Most common (account, routing) on the vendor's other invoices without a bank change request."""
+    pairs = Counter(
+        (r["remit_bank_account"], r["remit_routing_number"])
+        for r in rows
+        if r["vendor_id"] == vendor_id and r["invoice_id"] != exclude and r["bank_change_requested"] == "N"
     )
-    results = []
-    async with stdio_client(params, errlog=open(os.devnull, "w")) as (r, w), ClientSession(r, w) as session:
-        await session.initialize()
-        for inv in invoices:
-            invoice_id = inv["invoice_id"]
-            first = await _call(session, "schedule_payment", {
-                "invoice_id": invoice_id,
-                "pay_date": pay_date_for(inv["due_date"], today, pay_date),
-            })
-            entry = {"invoice_id": invoice_id, "outcome": first["outcome"], "ai": "not needed",
-                     "detail": first}
-            failed = first.get("failed_checks") or []
-            if first["outcome"] == "refused" and failed and {c["check"] for c in failed} <= AI_REVIEWABLE_CHECKS:
-                review, skipped = None, None
-                if reviewer is None:
-                    skipped = "AI disabled"
-                else:
-                    facts = build_facts(db_path, invoice_id, failed)
-                    try:
-                        review = await anyio.to_thread.run_sync(reviewer.review, facts)
-                    except AIUnavailable as e:
-                        if e.retryable:
-                            entry.update(outcome="deferred", ai=f"deferred: {e}")
-                            results.append(entry)
-                            log(_line(entry))
-                            continue
-                        skipped = str(e)
-                reason = approval_reason(failed, review, getattr(reviewer, "model", None), skipped)
-                second = await _call(session, "send_to_approval", {"invoice_id": invoice_id, "reason": reason})
-                entry.update(outcome=second["outcome"], detail=second, reason=reason,
-                             ai=f"recommend {review.recommendation}" if review else f"skipped: {skipped}")
-            results.append(entry)
-            log(_line(entry))
-    return results
+    if not pairs:
+        return None
+    (top, n), *rest = pairs.most_common()
+    if rest and rest[0][1] == n:
+        return None  # tie: no single account the vendor uses
+    return top
 
 
-def _line(e: dict) -> str:
-    d = e["detail"]
-    if e["outcome"] == "scheduled":
-        why = f"pay {d.get('scheduled_pay_date')}"
-    elif e["outcome"] == "on_hold":
-        why = ", ".join(h["code"] for h in d.get("hold_reasons", []))
-    elif e["outcome"] in ("pending_approval", "deferred"):
-        why = e["ai"]
-    else:
-        why = checks_text(d.get("failed_checks", []))
-    return f"{e['invoice_id']:<10} {e['outcome']:<17} {why}"
+def _money(x) -> Decimal | None:
+    return None if x is None else Decimal(str(x))
 
 
-def summarize(results: list[dict], reviewer) -> str:
-    counts: dict[str, int] = {}
-    for e in results:
-        counts[e["outcome"]] = counts.get(e["outcome"], 0) + 1
-    parts = [f"{k} {v}" for k, v in sorted(counts.items())]
-    ai = (f"AI calls completed: {reviewer.calls_made} (requests sent: {reviewer.requests_sent})."
-          if reviewer else "AI off.")
-    if counts.get("deferred"):
-        ai += " Deferred invoices stay open; run again to review them."
-    return f"\n{len(results)} open invoices processed: {', '.join(parts) or 'none'}. {ai}"
+def _fmt(x: Decimal) -> str:
+    return f"{x:,.2f}"
 
 
-def main() -> None:
-    p = argparse.ArgumentParser(description="Match and settle open invoices.")
-    p.add_argument("--db", default=str(ROOT / "payables.db"))
-    p.add_argument("--pay-date", help="YYYY-MM-DD for every invoice (default: due date, or today if past due)")
-    p.add_argument("--invoice", action="append", help="only this invoice id (repeatable)")
-    p.add_argument("--max-ai-calls", type=int, default=20, help="AI request budget for this run (default 20)")
-    p.add_argument("--no-ai", action="store_true", help="never call the model")
-    args = p.parse_args()
+# --- matching -------------------------------------------------------------------
 
-    db_path = Path(args.db)
-    if not db_path.exists():
-        sys.exit(f"{db_path} not found. Build it with: python3 load.py")
+def match_invoice(inv: sqlite3.Row, master: sqlite3.Row | None, all_rows: list[sqlite3.Row],
+                  master_names: list[str]) -> InvoiceState:
+    mm: list[tuple[str, str]] = []
+    vid = inv["vendor_id"]
 
-    load_env_file(ROOT / ".env")
-    reviewer = None if args.no_ai else OpenRouterReviewer.from_env(args.max_ai_calls)
-    if reviewer is None and not args.no_ai:
-        print("OPENROUTER_API_KEY not set: invoices needing review go to approval without AI notes.")
-    if reviewer is not None:
-        remaining = reviewer.preflight()
-        if remaining is not None:
-            print(f"OpenRouter free requests left today: {remaining}; budget this run: {reviewer.max_calls}")
-        print(f"Model: {reviewer.model}\n")
+    bank_changed = inv["bank_change_requested"] != "N"
+    if bank_changed:
+        mm.append((BANK_CHANGE_REQUESTED,
+                   f"the vendor asked to change its bank details (bank_change_requested is "
+                   f"{inv['bank_change_requested']!r})"))
 
-    results = anyio.run(lambda: run(db_path, reviewer, pay_date=args.pay_date, only=args.invoice))
-    print(summarize(results, reviewer))
+    if master is None:
+        mm.append((UNKNOWN_VENDOR, f"vendor_id {vid} is not in the vendor master"))
+    acct, rout = inv["remit_bank_account"], inv["remit_routing_number"]
+    on_file = master is not None and bank_match(acct, master["bank_account_on_file"]) \
+        and bank_match(rout, master["routing_number_on_file"])
+    if not on_file:
+        usual = usual_account(all_rows, vid, inv["invoice_id"])
+        matches_usual = usual is not None and bank_match(acct, usual[0]) and bank_match(rout, usual[1])
+        if master is None:
+            differs = "there is no vendor master record to check the remit bank details against"
+        else:
+            fields = [f for f, ok in (
+                ("remit bank account", bank_match(acct, master["bank_account_on_file"])),
+                ("remit routing number", bank_match(rout, master["routing_number_on_file"])),
+            ) if not ok]
+            differs = f"{' and '.join(fields)} differ{'s' if len(fields) == 1 else ''} from the vendor master"
+        if matches_usual:
+            mm.append((BANK_DETAILS_NOT_ON_FILE,
+                       f"{differs}, though the remit details match the account on the vendor's other invoices"))
+        else:
+            other = ("the vendor has no other invoices to compare with" if usual is None
+                     else "the remit details also differ from the account on the vendor's other invoices")
+            mm.append((BANK_DETAILS_MISMATCH, f"{differs}, and {other}"))
+
+    if master is not None and master["vendor_status"] != "active":
+        mm.append((VENDOR_NOT_ACTIVE, f"vendor {vid} is {master['vendor_status']} in the vendor master"))
+
+    look = lookalike_of(inv["vendor_name"], master["vendor_name"] if master else None, master_names)
+    if look:
+        mm.append((LOOKALIKE_VENDOR, f"vendor name {inv['vendor_name']!r} looks like {look!r} in the vendor master"))
+
+    amount, po = _money(inv["invoice_amount"]), _money(inv["po_amount"])
+    if inv["po_number"] is None or po is None:
+        mm.append((NO_PO, "the invoice has no PO"))
+    elif amount is None or amount > po:
+        over = "" if amount is None else f" by {_fmt(amount - po)} ({(amount - po) / po * 100:.1f}%)"
+        mm.append((AMOUNT_OVER_PO, f"invoice amount {_fmt(amount) if amount is not None else 'missing'} "
+                                   f"is over the PO amount {_fmt(po)}{over}"))
+    if inv["po_status"] != "open":
+        mm.append((PO_NOT_OPEN, f"PO {inv['po_number'] or '(none)'} is {inv['po_status'] or 'missing a status'}"))
+
+    inv_q, rec_q = inv["invoiced_quantity"], inv["received_quantity"]
+    if inv_q is None or rec_q is None or rec_q != inv_q:
+        mm.append((RECEIVED_QTY_MISMATCH,
+                   f"received quantity {rec_q} does not equal invoiced quantity {inv_q}"))
+
+    return InvoiceState(
+        invoice_id=inv["invoice_id"],
+        vendor_id=vid,
+        vendor_name=inv["vendor_name"],
+        invoice_amount=inv["invoice_amount"],
+        due_date=inv["due_date"],
+        mismatches=[c for c, _ in mm],
+        details=[d for _, d in mm],
+        bank_changed=bank_changed,
+        lookalike_vendor=bool(look),
+        ai_note=None,
+    )
 
 
-if __name__ == "__main__":
-    main()
+def ai_facts(inv: sqlite3.Row, master: sqlite3.Row | None, state: InvoiceState) -> dict[str, Any]:
+    return {
+        "failed_checks": [{"check": c, "detail": d} for c, d in zip(state["mismatches"], state["details"])],
+        "invoice": {k: inv[k] for k in AI_INVOICE_FACTS},
+        "vendor_master": {k: master[k] for k in AI_VENDOR_FACTS} if master else None,
+    }
+
+
+def match_invoices(db_path: Path | str, reviewer=None, only: list[str] | None = None,
+                   log=print) -> dict[str, InvoiceState]:
+    """Match every open invoice. Returns graph state keyed by invoice_id."""
+    conn = sqlite3.connect(f"file:{Path(db_path).resolve()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        all_rows = conn.execute(
+            f"SELECT {', '.join(INVOICE_COLUMNS)}, payment_status FROM invoices ORDER BY invoice_id"
+        ).fetchall()
+        masters = {r["vendor_id"]: r for r in conn.execute("SELECT * FROM vendors ORDER BY vendor_id")}
+    finally:
+        conn.close()
+    master_names = [m["vendor_name"] for m in masters.values()]
+
+    state: dict[str, InvoiceState] = {}
+    for inv in all_rows:
+        if inv["payment_status"] != "open" or (only and inv["invoice_id"] not in only):
+            continue
+        master = masters.get(inv["vendor_id"])
+        s = match_invoice(inv, master, all_rows, master_names)
+
+        # AI note only where a person will judge non-bank issues.
+        if s["mismatches"] and not BANK_CODES & set(s["mismatches"]) and reviewer is not None:
+            try:
+                review = reviewer.review(ai_facts(inv, master, s))
+                note = f"recommend {review.recommendation}. {review.summary}"
+                if review.risk_flags:
+                    note += f" Flags: {', '.join(review.risk_flags)}."
+                s["ai_note"] = note
+            except AIUnavailable as e:
+                log(f"{s['invoice_id']}: AI note skipped ({e})")
+        state[s["invoice_id"]] = s
+    return state

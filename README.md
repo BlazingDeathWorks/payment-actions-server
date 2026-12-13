@@ -3,7 +3,7 @@
 A small fake payables system in SQLite, with two parts:
 
 - **An MCP server** (`server.py`, built on the official `mcp` Python SDK's FastMCP) that gives an agent exactly three guarded payment actions.
-- **A matching agent** (`matcher.py`) that settles open invoices through those actions. It uses deterministic checks first, and calls an AI model only for what the rules can't settle.
+- **An invoice bot** (`graph.py`), a two-node LangGraph graph. A matching agent compares each invoice with our records, then a deciding agent pays, holds or escalates it by the rules in [`rules.md`](rules.md).
 
 ## Quick start
 
@@ -30,42 +30,45 @@ To use it from an MCP client such as Claude Code or Claude Desktop, add it as a 
 
 The server uses `payables.db` next to `server.py`. Set `PAYABLES_DB` to point it at a different file.
 
-## Matching agent
+## Invoice bot
 
 ```bash
-uv run python matcher.py                     # settle every open invoice
-uv run python matcher.py --invoice INV-1022  # just one (repeatable)
-uv run python matcher.py --no-ai             # never call the model
+uv run python graph.py --rebuild    # reload the CSVs, then decide all 120 invoices
+uv run python graph.py              # decide only the invoices that are still open
+uv run python graph.py --no-ai      # skip the AI notes
 ```
 
-Other options:
+Other options: `--db PATH`, `--log PATH` and `--max-ai-calls N` (default 20).
 
-- `--max-ai-calls N`: the AI budget for this run (default 20).
-- `--pay-date YYYY-MM-DD`: one pay date for every invoice. By default each invoice is paid on its due date, or today if it's past due.
-- `--db PATH`: use a different database file.
+The rules are in [`rules.md`](rules.md), including how the bot reads them and the gaps it fills. The graph has two nodes:
 
-The matcher works on every invoice whose status is `open`. It connects to `server.py` over MCP and changes invoices only through the three tools:
+1. **`match`** (`matcher.py`) is read-only. It opens the database in read-only mode and has no MCP session. For each open invoice it compares the invoice with:
+   - the vendor master,
+   - its PO and receipt,
+   - and the account the vendor uses on its other invoices.
 
-1. **Deterministic first.** It calls `schedule_payment`, which runs every check in code:
-   - The vendor must exist.
-   - Bank account and routing number must match the vendor master perfectly, as text. A blank value never matches.
-   - No bank change may be requested.
+   It writes graph state keyed by `invoice_id`: a `mismatches` list of codes, a plain-English `details` sentence for each, a `bank_changed` flag and a `lookalike_vendor` flag. It never reads `urgency_note`.
 
-   A failure here puts the invoice **on hold**. If every check passes, it is **scheduled**. The model is never called for either outcome.
-2. **AI only for judgment calls.** Some refusals are for checks a person should judge: amount over PO, PO not open, inactive vendor or short receipt. For those, the invoice facts and failed checks go to the model.
+   For invoices whose only problems are non-bank ones, it can also ask the AI model for a note for the approver. The note never changes a decision.
+2. **`decide`** (`decider.py`) reads only that state and applies the rules: hold beats escalate, and escalate beats pay. It then makes **exactly one** call per invoice to `server.py` over MCP:
 
-   The model replies `approve`, `reject` or `request_info`, with a short summary and risk flags. That becomes the reason logged by `send_to_approval`, so the invoice goes to **pending_approval** for a person to decide.
+   | Decision | Tool call |
+   |---|---|
+   | pay | `schedule_payment(invoice_id, pay_date)` |
+   | hold | `place_hold(invoice_id, reason_code)` |
+   | escalate | `send_to_approval(invoice_id, reason)` |
 
-   The model can't pay or block anything. It never sees bank numbers or `urgency_note`, and its prompt tells it to treat invoice text as data.
-3. **If the model is unavailable:**
-   - *Temporary problems* (upstream throttling, network errors, this run's budget used up): the invoice stays **open**, and the next run retries it.
-   - *Problems waiting won't fix* (no API key, the key's daily limit, an unusable reply): the invoice goes to approval with the failed checks alone.
+   That MCP session is its only route to payments: it has no database connection and no credentials. The server still re-checks every payment.
 
-Invoices refused for any other reason, such as an invalid pay date, are reported and left alone.
+Each run writes a decision log, by default `logs/decision_log_nov2026.csv`. It has one row per invoice, with these columns:
+
+`invoice_id`, `vendor_id`, `invoice_amount`, `action`, `mismatches`, `reason`, `timestamp`
+
+The reasons contain no bank numbers. If an AI note was written, it goes to the approver through `send_to_approval`, not into the log.
 
 ### Model and rate limits
 
-The matcher uses OpenRouter. Put the key in `.env`, which is gitignored:
+The AI notes come from OpenRouter. Put the key in `.env`, which is gitignored:
 
 ```
 OPENROUTER_API_KEY=...
@@ -74,7 +77,7 @@ OPENROUTER_MODEL=google/gemma-4-31b-it:free
 
 OpenRouter's free models allow 20 requests a minute. Per day they allow 50 if the account has bought less than $10 of credits in total, or 1,000 otherwise. To stay inside those limits, `reviewer.py`:
 
-- Calls the model only for invoices the rules can't settle. In the November batch that's 7 of 120.
+- Calls the model only for invoices with non-bank mismatches. In the November batch that's 7 of 120.
 - Spaces requests at least 3.1 seconds apart.
 - Before each run, checks how many free requests the key has left today (`GET /api/v1/key`) and caps the run's budget at that number.
 - Treats the two kinds of 429 differently:

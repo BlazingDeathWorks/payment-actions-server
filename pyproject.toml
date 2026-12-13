@@ -3,7 +3,11 @@ name = "payment-actions-server"
 version = "0.1.0"
 description = "MCP server exposing guarded payment actions over a fake SQLite payables database"
 requires-python = ">=3.10"
-dependencies = ["mcp>=1.2,<2", "httpx>=0.27"]
+dependencies = [
+    "mcp>=1.2,<2",
+    "httpx>=0.27",
+    "langgraph>=1.2.25",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "anyio>=4"]
