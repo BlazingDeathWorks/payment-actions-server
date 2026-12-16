@@ -1,9 +1,10 @@
 # payment-actions-server
 
-A small fake payables system in SQLite, with two parts:
+A small fake payables system in SQLite, with three parts:
 
 - **An MCP server** (`server.py`, built on the official `mcp` Python SDK's FastMCP) that gives an agent exactly three guarded payment actions.
 - **An invoice bot** (`graph.py`), a two-node LangGraph graph. A matching agent compares each invoice with our records, then a deciding agent pays, holds or escalates it by the rules in [`rules.md`](rules.md).
+- **A review dashboard** (`dashboard.py`) that shows every decision and can run any invoice.
 
 ## Quick start
 
@@ -35,6 +36,7 @@ The server uses `payables.db` next to `server.py`. Set `PAYABLES_DB` to point it
 ```bash
 uv run python graph.py --rebuild    # reload the CSVs, then decide all 120 invoices
 uv run python graph.py              # decide only the invoices that are still open
+uv run python graph.py --invoice INV-1001   # run one invoice, whatever its status
 uv run python graph.py --no-ai      # skip the AI notes
 ```
 
@@ -60,11 +62,30 @@ The rules are in [`rules.md`](rules.md), including how the bot reads them and th
 
    That MCP session is its only route to payments: it has no database connection and no credentials. The server still re-checks every payment.
 
-Each run writes a decision log, by default `logs/decision_log_nov2026.csv`. It has one row per invoice, with these columns:
+### Decision log
 
-`invoice_id`, `vendor_id`, `invoice_amount`, `action`, `mismatches`, `reason`, `timestamp`
+Every decision is appended to `logs/decision_log_nov2026.csv` as soon as its payment server call returns. Lines are never overwritten, so an invoice that is run twice has two lines. The columns are:
 
-The reasons contain no bank numbers. If an AI note was written, it goes to the approver through `send_to_approval`, not into the log.
+`invoice_id`, `vendor_id`, `invoice_amount`, `action`, `mismatches`, `reason`, `timestamp`, `run_id`, `vendor_name`, `evidence`, `payment_status`
+
+- `run_id` is shared by every line from one run. The first 120 lines were written before run IDs existed, so they carry the label `RUN-initial-nov2026`. Their last four columns were filled in afterwards.
+- `evidence` holds the values the reason relies on. Bank numbers show only their last four digits.
+- `payment_status` is the invoice's status on the payment server after the call.
+- An `action` of `failed` means the run broke before a decision was logged.
+
+If an AI note was written, it goes to the approver through `send_to_approval`, not into the log.
+
+## Dashboard
+
+```bash
+uv run streamlit run dashboard.py
+```
+
+It shows one row per decision: invoice, supplier, amount, decision, reason and evidence, plus the time and run ID. **Pay** means the invoice is scheduled. Everything else is **Hold**, and escalations start with "Needs approval".
+
+**Run invoice** sends any invoice in the database through the two-agent graph and the payment actions server, then shows the line it added to the log. It is a real action on `payables.db`. Running an invoice again can't schedule it twice, because the payment server only schedules `open` invoices.
+
+The dashboard has no login, so `.streamlit/config.toml` makes it reachable from this computer only. Dashboard runs don't ask for AI notes. Set `PAYABLES_DB` and `DECISION_LOG` to use other files.
 
 ### Model and rate limits
 
@@ -148,7 +169,7 @@ A held invoice can't be sent to approval: a person has to resolve the hold first
 
 ## Database
 
-`load.py` deletes and rebuilds `payables.db` from the two CSVs. It then prints each table's row count and any invoices whose `vendor_id` has no match in `vendors`.
+`load.py` deletes and rebuilds `payables.db` from the two CSVs. `load.py --add BATCH.csv` instead adds another invoice batch to the existing database. It then prints each table's row count and any invoices whose `vendor_id` has no match in `vendors`.
 
 - `Payables Vendor Master.csv` loads into `vendors`, keyed on `vendor_id`.
 - `November Supplier Invoice Batch (120-invoice sample).csv` loads into `invoices`, keyed on `invoice_id`.

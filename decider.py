@@ -45,6 +45,7 @@ class Decision:
     invoice_id: str
     action: str                 # pay | hold | escalate
     reason: str                 # plain reason, for the decision log
+    evidence: str = ""          # the values the reason relies on
     arguments: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -69,6 +70,10 @@ def decide(inv: InvoiceState, today: date) -> Decision:
     """Apply rules.md to one invoice's state. Hold beats escalate beats pay."""
     iid, codes = inv["invoice_id"], inv["mismatches"]
     details = dict(zip(codes, inv["details"]))
+    evidence = dict(zip(codes, inv.get("evidence", [])))
+
+    def evidence_for(ordered: list[str]) -> str:
+        return ". ".join(evidence[c] for c in ordered if c in evidence)
 
     if inv["bank_changed"] or HOLD_CODES & set(codes):
         if inv["bank_changed"]:
@@ -81,18 +86,18 @@ def decide(inv: InvoiceState, today: date) -> Decision:
         ordered = [c for c in codes if c in HOLD_CODES] + [c for c in codes if c not in HOLD_CODES]
         reason = ("Hold: " + _sentence([details[c] for c in ordered])
                   + " Stays on hold until confirmed with the vendor on the phone number on file.")
-        return Decision(iid, "hold", reason, {"invoice_id": iid, "reason_code": code})
+        return Decision(iid, "hold", reason, evidence_for(ordered), {"invoice_id": iid, "reason_code": code})
 
     if inv["lookalike_vendor"] or codes:
         ordered = [c for c in codes if c in ESCALATE_CODES] + [c for c in codes if c not in ESCALATE_CODES]
         reason = "Escalate: " + _sentence([details[c] for c in ordered])
         approval_reason = reason + (f" AI note: {inv['ai_note']}" if inv.get("ai_note") else "")
-        return Decision(iid, "escalate", reason, {"invoice_id": iid, "reason": approval_reason})
+        return Decision(iid, "escalate", reason, evidence_for(ordered), {"invoice_id": iid, "reason": approval_reason})
 
     pay_date = pay_date_for(inv["due_date"], today)
-    reason = (f"Pay: PO open, received quantity equals invoiced quantity, amount within PO, "
-              f"bank details match the vendor master. Scheduled for {pay_date}.")
-    return Decision(iid, "pay", reason, {"invoice_id": iid, "pay_date": pay_date})
+    reason = ("Pay: PO open, received quantity equals invoiced quantity, amount within PO, "
+              "bank details match the vendor master.")
+    return Decision(iid, "pay", reason, inv.get("match_evidence", ""), {"invoice_id": iid, "pay_date": pay_date})
 
 
 def _now() -> str:
@@ -110,9 +115,29 @@ async def _call(session: ClientSession, tool: str, args: dict) -> dict[str, Any]
     return json.loads(result.content[0].text)
 
 
+def server_note(action: str, result: dict[str, Any]) -> str:
+    """What the payment server did, in plain words, to finish the reason."""
+    outcome, status = result.get("outcome"), result.get("payment_status")
+    pay_date = result.get("scheduled_pay_date")
+    if outcome == EXPECTED_STATUS[action]:
+        return f" Scheduled for {pay_date}." if action == "pay" else ""
+    if outcome == "refused":
+        if action == "pay" and status == "scheduled":
+            return f" Already scheduled for {pay_date}, so nothing changed."
+        why = "; ".join(c["detail"] for c in result.get("failed_checks") or []) or "no reason given"
+        return f" The payment server refused: {why}. Nothing changed."
+    if outcome == "error":
+        return " The payment server returned an error. Check this invoice's status before acting."
+    return f" The payment server did something else: outcome {outcome}, status {status}."
+
+
 async def execute(invoices: dict[str, InvoiceState], db_path: Path | str, today: date,
-                  log=print) -> dict[str, dict[str, Any]]:
-    """Decide each invoice and make its one MCP call. Returns decisions keyed by invoice_id."""
+                  log=print, run_id: str = "", on_decision=None) -> dict[str, dict[str, Any]]:
+    """Decide each invoice and make its one MCP call. Returns decisions keyed by invoice_id.
+
+    on_decision is called with each decision as soon as its call returns, so a
+    crash later in the run cannot lose it.
+    """
     params = StdioServerParameters(
         command=sys.executable,
         args=[str(ROOT / "server.py")],
@@ -126,22 +151,22 @@ async def execute(invoices: dict[str, InvoiceState], db_path: Path | str, today:
                 inv = invoices[iid]
                 d = decide(inv, today)
                 result = await _call(session, d.tool, d.arguments)   # the one call for this invoice
-                status = result.get("payment_status")
-                reason = d.reason
-                if status != EXPECTED_STATUS[d.action]:
-                    reason += (f" The payment server did not accept this: outcome "
-                               f"{result.get('outcome')}, status {status}.")
                 decisions[iid] = {
                     "invoice_id": iid,
                     "vendor_id": inv["vendor_id"],
                     "invoice_amount": inv["invoice_amount"],
                     "action": d.action,
                     "mismatches": inv["mismatches"],
-                    "reason": reason,
+                    "reason": d.reason + server_note(d.action, result),
                     "timestamp": _now(),
+                    "run_id": run_id,
+                    "vendor_name": inv["vendor_name"],
+                    "evidence": d.evidence,
                     "tool": d.tool,
                     "server_outcome": result.get("outcome"),
-                    "payment_status": status,
+                    "payment_status": result.get("payment_status"),
                 }
+                if on_decision:
+                    on_decision(decisions[iid])
                 log(f"{iid:<10} {d.action:<9} {', '.join(inv['mismatches']) or '-'}")
     return decisions

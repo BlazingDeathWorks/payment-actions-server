@@ -2,8 +2,10 @@
 """Rebuild payables.db from the vendor master and invoice batch CSVs.
 
 Usage: python3 load.py [--db payables.db]
+       python3 load.py --add BATCH.csv
 
-The database file is deleted and recreated on every run.
+The database file is deleted and recreated, unless --add is given: that adds
+a batch's invoices to the existing database and leaves everything else alone.
 """
 import argparse
 import csv
@@ -81,6 +83,16 @@ def build(db_path):
     return conn
 
 
+def add_batch(db_path, csv_path):
+    """Add a batch's invoices as open. All or nothing: a repeated invoice_id adds none."""
+    fields, invoices = read_csv(csv_path)
+    conn = sqlite3.connect(f"file:{Path(db_path).resolve()}?mode=rw", uri=True)
+    with conn:
+        insert(conn, "invoices", fields, invoices)
+    verify_bank_fields(conn, "invoices", "invoice_id", invoices)
+    return conn
+
+
 def report(conn):
     print("Row counts")
     for table in ("vendors", "invoices", "actions"):
@@ -104,8 +116,9 @@ def report(conn):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db", default=str(ROOT / "payables.db"))
+    p.add_argument("--add", metavar="CSV", help="add this invoice batch to the existing database")
     args = p.parse_args()
-    conn = build(args.db)
+    conn = add_batch(args.db, args.add) if args.add else build(args.db)
     report(conn)
     conn.close()
 

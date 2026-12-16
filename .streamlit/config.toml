@@ -1,0 +1,6 @@
+[server]
+# The run control acts on the payment server, so only this computer may reach it.
+address = "127.0.0.1"
+
+[browser]
+gatherUsageStats = false

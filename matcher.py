@@ -5,6 +5,8 @@ the vendor's other invoices, and writes graph state keyed by invoice_id:
 
   mismatches        list of mismatch codes (below), empty when everything matches
   details           one plain-English sentence per mismatch, same order
+  evidence          the values each mismatch relies on, same order
+  match_evidence    the values that show everything matches, for a payment
   bank_changed      the vendor asked to change bank details
   lookalike_vendor  the vendor name imitates a vendor in the master
 
@@ -66,6 +68,8 @@ class InvoiceState(TypedDict):
     due_date: str | None
     mismatches: list[str]
     details: list[str]
+    evidence: list[str]
+    match_evidence: str
     bank_changed: bool
     lookalike_vendor: bool
     ai_note: str | None
@@ -127,21 +131,46 @@ def _fmt(x: Decimal) -> str:
     return f"{x:,.2f}"
 
 
+# --- evidence (bank numbers by last four digits only: the log is public) ---------
+
+def _ends(value: str | None) -> str:
+    return f"ends {value[-4:]}" if value and value.strip() else "is blank"
+
+
+def bank_evidence(inv, master) -> str:
+    """The remit details that differ, against the ones on file."""
+    if master is None:
+        return f"Remit account {_ends(inv['remit_bank_account'])}; no account on file"
+    parts = []
+    for label, value, on_file in (
+        ("account", inv["remit_bank_account"], master["bank_account_on_file"]),
+        ("routing", inv["remit_routing_number"], master["routing_number_on_file"]),
+    ):
+        if not bank_match(value, on_file):
+            text = f"Remit {label} {_ends(value)}; on file {_ends(on_file)}"
+            if value and on_file and value[-4:] == on_file[-4:]:
+                text += " (other digits differ)"
+            parts.append(text)
+    return ". ".join(parts)
+
+
 # --- matching -------------------------------------------------------------------
 
 def match_invoice(inv: sqlite3.Row, master: sqlite3.Row | None, all_rows: list[sqlite3.Row],
                   master_names: list[str]) -> InvoiceState:
-    mm: list[tuple[str, str]] = []
+    mm: list[tuple[str, str, str]] = []   # code, plain sentence, evidence
     vid = inv["vendor_id"]
 
     bank_changed = inv["bank_change_requested"] != "N"
     if bank_changed:
         mm.append((BANK_CHANGE_REQUESTED,
                    f"the vendor asked to change its bank details (bank_change_requested is "
-                   f"{inv['bank_change_requested']!r})"))
+                   f"{inv['bank_change_requested']!r})",
+                   f"Bank change requested: {inv['bank_change_requested'] or 'blank'}"))
 
     if master is None:
-        mm.append((UNKNOWN_VENDOR, f"vendor_id {vid} is not in the vendor master"))
+        mm.append((UNKNOWN_VENDOR, f"vendor_id {vid} is not in the vendor master",
+                   f"Vendor {vid}: no row in the vendor master"))
     acct, rout = inv["remit_bank_account"], inv["remit_routing_number"]
     on_file = master is not None and bank_match(acct, master["bank_account_on_file"]) \
         and bank_match(rout, master["routing_number_on_file"])
@@ -158,33 +187,40 @@ def match_invoice(inv: sqlite3.Row, master: sqlite3.Row | None, all_rows: list[s
             differs = f"{' and '.join(fields)} differ{'s' if len(fields) == 1 else ''} from the vendor master"
         if matches_usual:
             mm.append((BANK_DETAILS_NOT_ON_FILE,
-                       f"{differs}, though the remit details match the account on the vendor's other invoices"))
+                       f"{differs}, though the remit details match the account on the vendor's other invoices",
+                       bank_evidence(inv, master)))
         else:
             other = ("the vendor has no other invoices to compare with" if usual is None
                      else "the remit details also differ from the account on the vendor's other invoices")
-            mm.append((BANK_DETAILS_MISMATCH, f"{differs}, and {other}"))
+            mm.append((BANK_DETAILS_MISMATCH, f"{differs}, and {other}", bank_evidence(inv, master)))
 
     if master is not None and master["vendor_status"] != "active":
-        mm.append((VENDOR_NOT_ACTIVE, f"vendor {vid} is {master['vendor_status']} in the vendor master"))
+        mm.append((VENDOR_NOT_ACTIVE, f"vendor {vid} is {master['vendor_status']} in the vendor master",
+                   f"Vendor status: {master['vendor_status']}"))
 
     look = lookalike_of(inv["vendor_name"], master["vendor_name"] if master else None, master_names)
     if look:
-        mm.append((LOOKALIKE_VENDOR, f"vendor name {inv['vendor_name']!r} looks like {look!r} in the vendor master"))
+        mm.append((LOOKALIKE_VENDOR, f"vendor name {inv['vendor_name']!r} looks like {look!r} in the vendor master",
+                   f"Invoice name: {inv['vendor_name']}; vendor master name: {look}"))
 
     amount, po = _money(inv["invoice_amount"]), _money(inv["po_amount"])
     if inv["po_number"] is None or po is None:
-        mm.append((NO_PO, "the invoice has no PO"))
+        mm.append((NO_PO, "the invoice has no PO",
+                   f"PO number: {inv['po_number'] or 'blank'}; PO amount: {_fmt(po) if po is not None else 'blank'}"))
     elif amount is None or amount > po:
         over = "" if amount is None else f" by {_fmt(amount - po)} ({(amount - po) / po * 100:.1f}%)"
         mm.append((AMOUNT_OVER_PO, f"invoice amount {_fmt(amount) if amount is not None else 'missing'} "
-                                   f"is over the PO amount {_fmt(po)}{over}"))
+                                   f"is over the PO amount {_fmt(po)}{over}",
+                   f"Billed {_fmt(amount) if amount is not None else 'blank'}; PO {_fmt(po)}"))
     if inv["po_status"] != "open":
-        mm.append((PO_NOT_OPEN, f"PO {inv['po_number'] or '(none)'} is {inv['po_status'] or 'missing a status'}"))
+        mm.append((PO_NOT_OPEN, f"PO {inv['po_number'] or '(none)'} is {inv['po_status'] or 'missing a status'}",
+                   f"PO status: {inv['po_status'] or 'blank'}"))
 
     inv_q, rec_q = inv["invoiced_quantity"], inv["received_quantity"]
     if inv_q is None or rec_q is None or rec_q != inv_q:
         mm.append((RECEIVED_QTY_MISMATCH,
-                   f"received quantity {rec_q} does not equal invoiced quantity {inv_q}"))
+                   f"received quantity {rec_q} does not equal invoiced quantity {inv_q}",
+                   f"Billed quantity {inv_q if inv_q is not None else 'blank'}; received {rec_q if rec_q is not None else 'blank'}"))
 
     return InvoiceState(
         invoice_id=inv["invoice_id"],
@@ -192,8 +228,12 @@ def match_invoice(inv: sqlite3.Row, master: sqlite3.Row | None, all_rows: list[s
         vendor_name=inv["vendor_name"],
         invoice_amount=inv["invoice_amount"],
         due_date=inv["due_date"],
-        mismatches=[c for c, _ in mm],
-        details=[d for _, d in mm],
+        mismatches=[c for c, _, _ in mm],
+        details=[d for _, d, _ in mm],
+        evidence=[e for _, _, e in mm],
+        match_evidence="" if mm else (
+            f"Remit account {_ends(acct)}, same as on file; billed {_fmt(amount)}, PO {_fmt(po)}; "
+            f"billed quantity {inv_q}, received {rec_q}"),
         bank_changed=bank_changed,
         lookalike_vendor=bool(look),
         ai_note=None,
@@ -210,7 +250,11 @@ def ai_facts(inv: sqlite3.Row, master: sqlite3.Row | None, state: InvoiceState) 
 
 def match_invoices(db_path: Path | str, reviewer=None, only: list[str] | None = None,
                    log=print) -> dict[str, InvoiceState]:
-    """Match every open invoice. Returns graph state keyed by invoice_id."""
+    """Match every open invoice. Returns graph state keyed by invoice_id.
+
+    Invoices named in `only` are matched whatever their status, so any one can
+    be run again. The payment server still refuses to schedule one twice.
+    """
     conn = sqlite3.connect(f"file:{Path(db_path).resolve()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
@@ -224,7 +268,7 @@ def match_invoices(db_path: Path | str, reviewer=None, only: list[str] | None = 
 
     state: dict[str, InvoiceState] = {}
     for inv in all_rows:
-        if inv["payment_status"] != "open" or (only and inv["invoice_id"] not in only):
+        if inv["invoice_id"] not in only if only else inv["payment_status"] != "open":
             continue
         master = masters.get(inv["vendor_id"])
         s = match_invoice(inv, master, all_rows, master_names)
